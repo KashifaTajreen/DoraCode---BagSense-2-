@@ -12,7 +12,8 @@ Inspired by Doraemon's **Forgetting Bird** gadget, **BagSense** is an interactiv
 - **Daily Checklist:** Add, rename, remove, star/unstar required items, and toggle packed status.
 - **Smart Timetable:** Select any day of the week (`Mon`–`Sun`) to automatically generate and sync the required items for that day's classes, or add custom classes on the fly.
 - **Ready-to-Go Status:** Live packing completion percentage gauge with a celebratory confetti and sound-effect animation when 100% of required items are secured.
-- **Local Persistence:** Automatically saves your checklist, timetable, and preferences to `localStorage`.
+- **Scan History:** Automatically logs every bag scan with date, time, detected items, missing items, and packing completion percentage in a dedicated **History** tab.
+- **Local Persistence:** Automatically saves your checklist, timetable, scan history, and preferences to `localStorage`.
 
 ## Tech Stack
 

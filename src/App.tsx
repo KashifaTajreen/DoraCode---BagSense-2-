@@ -10,6 +10,7 @@ import {
   RotateCcw,
   Sparkles,
   BellRing,
+  History,
 } from 'lucide-react';
 import { Backpack3D } from './components/Backpack3D';
 import { ReadyStatusBanner } from './components/ReadyStatusBanner';
@@ -17,6 +18,7 @@ import { SmartScannerPanel } from './components/SmartScannerPanel';
 import { FindMyItemPanel } from './components/FindMyItemPanel';
 import { DailyChecklistPanel } from './components/DailyChecklistPanel';
 import { SmartTimetablePanel } from './components/SmartTimetablePanel';
+import { ScanHistoryPanel } from './components/ScanHistoryPanel';
 import { DEFAULT_ITEMS, DEFAULT_TIMETABLE, getTodayDayKey } from './data/defaultData';
 import type {
   DayKey,
@@ -24,6 +26,7 @@ import type {
   EssentialItem,
   GadgetTab,
   ItemCategory,
+  ScanHistoryEntry,
   ScanPhase,
 } from './types/bagsense';
 import {
@@ -38,6 +41,7 @@ const STORAGE_KEYS = {
   schedule: 'bagsense_schedule_v1',
   day: 'bagsense_selected_day_v1',
   muted: 'bagsense_muted_v1',
+  history: 'bagsense_scan_history_v1',
 };
 
 function loadFromStorage<T>(key: string, fallback: T): T {
@@ -62,6 +66,9 @@ export function App() {
   );
   const [muted, setMuted] = useState<boolean>(() =>
     loadFromStorage(STORAGE_KEYS.muted, false)
+  );
+  const [scanHistory, setScanHistory] = useState<ScanHistoryEntry[]>(() =>
+    loadFromStorage(STORAGE_KEYS.history, [])
   );
 
   const [activeTab, setActiveTab] = useState<GadgetTab>('scanner');
@@ -107,6 +114,14 @@ export function App() {
     }
   }, [muted]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.history, JSON.stringify(scanHistory));
+    } catch {
+      // ignore
+    }
+  }, [scanHistory]);
+
   const showNotice = (msg: string) => {
     setGadgetNotice(msg);
   };
@@ -134,6 +149,22 @@ export function App() {
     () => schedule.find((d) => d.day === selectedDay) ?? schedule[0],
     [schedule, selectedDay]
   );
+
+  const latestSnapshotRef = useRef({
+    requiredItems,
+    completionPercent,
+    missingCount,
+    dayLabel: activeDayObj.label,
+  });
+
+  useEffect(() => {
+    latestSnapshotRef.current = {
+      requiredItems,
+      completionPercent,
+      missingCount,
+      dayLabel: activeDayObj.label,
+    };
+  }, [requiredItems, completionPercent, missingCount, activeDayObj.label]);
 
   // Trigger celebratory confetti when reaching 100%
   useEffect(() => {
@@ -171,15 +202,45 @@ export function App() {
       clearInterval(interval);
       setScanProgress(100);
       setScanPhase('complete');
-      setLastScanTime(
-        new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-      );
-      const ready = missingCount === 0 && requiredItems.length > 0;
+      const now = new Date();
+      const timeStr = now.toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      });
+      const dateStr = now.toLocaleDateString([], {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      });
+      setLastScanTime(timeStr);
+
+      const snapshot = latestSnapshotRef.current;
+      const detected = snapshot.requiredItems
+        .filter((i) => i.inBag)
+        .map((i) => ({ id: i.id, name: i.name, emoji: i.emoji }));
+      const missing = snapshot.requiredItems
+        .filter((i) => !i.inBag)
+        .map((i) => ({ id: i.id, name: i.name, emoji: i.emoji }));
+
+      const entry: ScanHistoryEntry = {
+        id: `scan-${now.getTime()}`,
+        date: dateStr,
+        time: timeStr,
+        timestamp: now.getTime(),
+        dayLabel: snapshot.dayLabel,
+        detectedItems: detected,
+        missingItems: missing,
+        completionPercent: snapshot.completionPercent,
+      };
+      setScanHistory((prev) => [entry, ...prev]);
+
+      const ready = snapshot.missingCount === 0 && snapshot.requiredItems.length > 0;
       playScanCompleteSound(muted, ready);
       showNotice(
         ready
           ? 'Scan complete: All required items verified inside your bag!'
-          : `Scan complete: ${missingCount} required item(s) missing.`
+          : `Scan complete: ${snapshot.missingCount} required item(s) missing.`
       );
     }, 1450);
   };
@@ -375,6 +436,12 @@ export function App() {
     showNotice('Reset BagSense to default gadget demo state.');
   };
 
+  const handleClearHistory = () => {
+    playClickChirp(muted);
+    setScanHistory([]);
+    showNotice('Cleared scan history.');
+  };
+
   const navTabs: { id: GadgetTab; label: string; icon: React.ReactNode; badge?: number }[] = [
     {
       id: 'scanner',
@@ -397,6 +464,12 @@ export function App() {
       id: 'timetable',
       label: 'Timetable',
       icon: <CalendarDays className="h-4 w-4" />,
+    },
+    {
+      id: 'history',
+      label: 'History',
+      icon: <History className="h-4 w-4" />,
+      badge: scanHistory.length > 0 ? scanHistory.length : undefined,
     },
   ];
 
@@ -487,7 +560,7 @@ export function App() {
           {/* Right: Futuristic Gadget Control Console */}
           <section className="rounded-3xl border border-sky-200/80 bg-white/85 p-4 shadow-[0_20px_50px_rgba(14,165,233,0.09)] backdrop-blur-xl sm:p-5">
             {/* Console Navigation Tabs */}
-            <div className="mb-5 grid grid-cols-2 gap-2 rounded-2xl bg-sky-50/90 p-1.5 sm:grid-cols-4">
+            <div className="mb-5 grid grid-cols-2 gap-2 rounded-2xl bg-sky-50/90 p-1.5 sm:grid-cols-5">
               {navTabs.map((tab) => {
                 const active = activeTab === tab.id;
                 return (
@@ -568,6 +641,10 @@ export function App() {
                 onSelectDay={handleSelectDay}
                 onAddClass={handleAddClass}
               />
+            )}
+
+            {activeTab === 'history' && (
+              <ScanHistoryPanel history={scanHistory} onClearHistory={handleClearHistory} />
             )}
           </section>
         </main>

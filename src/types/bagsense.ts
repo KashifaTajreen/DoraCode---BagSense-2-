@@ -35,4 +35,21 @@ export interface DaySchedule {
 
 export type ScanPhase = 'idle' | 'scanning' | 'complete';
 
-export type GadgetTab = 'scanner' | 'radar' | 'checklist' | 'timetable';
+export type GadgetTab = 'scanner' | 'radar' | 'checklist' | 'timetable' | 'history';
+
+export interface ScanHistoryItemSummary {
+  id: string;
+  name: string;
+  emoji: string;
+}
+
+export interface ScanHistoryEntry {
+  id: string;
+  date: string;
+  time: string;
+  timestamp: number;
+  dayLabel: string;
+  detectedItems: ScanHistoryItemSummary[];
+  missingItems: ScanHistoryItemSummary[];
+  completionPercent: number;
+}
